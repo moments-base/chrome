@@ -1,0 +1,136 @@
+:root {
+  color-scheme: light;
+  font:
+    13px/1.6 system-ui,
+    sans-serif;
+  color: #172b46;
+  background: #f6f8fb;
+}
+* {
+  box-sizing: border-box;
+}
+body {
+  width: 360px;
+  margin: 0;
+}
+header {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  padding: 22px 22px 16px;
+}
+.brand {
+  background: #153d65;
+  color: white;
+  border-radius: 12px;
+  padding: 12px 8px;
+  font-weight: 800;
+  letter-spacing: 1px;
+}
+h1 {
+  font-size: 19px;
+  margin: 0;
+}
+header p {
+  margin: 0;
+  color: #64748b;
+}
+main {
+  padding: 0 20px 18px;
+}
+h2 {
+  font-size: 14px;
+  margin: 5px 0;
+}
+.account {
+  padding: 18px;
+  border: 1px solid #dbe4ef;
+  border-radius: 14px;
+  background: white;
+}
+.eyebrow {
+  color: #64748b;
+  font-size: 11px;
+}
+#account {
+  font-size: 17px;
+  overflow-wrap: anywhere;
+}
+#email {
+  margin: 5px 0 14px;
+  color: #64748b;
+  overflow-wrap: anywhere;
+}
+.actions {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+button {
+  border: none;
+  border-radius: 8px;
+  padding: 10px 12px;
+  background: #155e9a;
+  color: white;
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+button.secondary {
+  background: #edf2f7;
+  color: #334155;
+}
+button:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+button:focus-visible,
+summary:focus-visible {
+  outline: 2px solid #0284c7;
+  outline-offset: 3px;
+}
+[hidden] {
+  display: none !important;
+}
+#status {
+  color: #9a3412;
+  margin: 12px 0;
+}
+#status:empty {
+  display: none;
+}
+.guide {
+  margin-top: 18px;
+}
+ol {
+  padding-left: 20px;
+  color: #475569;
+}
+li {
+  margin: 6px 0;
+}
+.notice {
+  padding: 12px;
+  background: #eaf1f8;
+  border-radius: 8px;
+  color: #475569;
+  font-size: 12px;
+}
+details {
+  color: #64748b;
+  font-size: 11px;
+}
+summary {
+  cursor: pointer;
+}
+dd {
+  margin: 3px 0 12px;
+  overflow-wrap: anywhere;
+  user-select: all;
+}
+footer {
+  border-top: 1px solid #e2e8f0;
+  padding: 12px 20px;
+  color: #64748b;
+  font-size: 10px;
+}
