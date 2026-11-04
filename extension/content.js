@@ -3,6 +3,10 @@
   const states = new Map();
   const CONTEXT_CHECK_INTERVAL = 2000;
   const SCAN_DELAY = 100;
+  const MAX_EXCEL_SIZE = 5 * 1024 * 1024;
+  const MAX_EXCEL_RECIPIENTS = 30;
+  const EMAIL_PATTERN =
+    /[a-z0-9.!#$%&'*+/=?^_`{|}~-]+@[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)+/gi;
 
   let checkingContext = false;
   let scanTimer;
@@ -28,7 +32,68 @@
   function render(state) {
     const enabled = trackingEnabled(state);
     state.toggle.setAttribute("aria-checked", String(enabled));
-    state.toggle.disabled = state.busy || state.saving;
+    state.toggle.disabled = state.busy || state.saving || state.importing;
+    state.excelButton.disabled = state.busy || state.saving || state.importing;
+  }
+
+  function excelEmails(workbook) {
+    const emails = [];
+    const seen = new Set();
+    function visit(value) {
+      if (typeof value === "string") {
+        for (const match of value.matchAll(EMAIL_PATTERN)) {
+          const email = match[0];
+          const key = email.toLowerCase();
+          if (!seen.has(key)) {
+            seen.add(key);
+            emails.push(email);
+          }
+          if (emails.length > MAX_EXCEL_RECIPIENTS)
+            throw new Error("EXCEL_RECIPIENT_LIMIT");
+        }
+        return;
+      }
+      if (Array.isArray(value)) {
+        for (const item of value) visit(item);
+        return;
+      }
+      if (value && Array.isArray(value.data)) visit(value.data);
+    }
+    visit(workbook);
+    return emails;
+  }
+
+  async function importExcel(state, file) {
+    if (state.importing) return;
+    state.importing = true;
+    render(state);
+    state.status.textContent = "엑셀에서 이메일 주소를 읽는 중…";
+    try {
+      if (!file.name.toLowerCase().endsWith(".xlsx"))
+        throw new Error("EXCEL_FILE_TYPE");
+      if (file.size > MAX_EXCEL_SIZE) throw new Error("EXCEL_FILE_SIZE");
+      const workbook = await globalThis.readXlsxFile(file);
+      const emails = excelEmails(workbook);
+      if (!emails.length) throw new Error("EXCEL_EMAIL_EMPTY");
+      const added = adapter.addRecipients(state.editor, emails);
+      state.status.textContent = `엑셀의 이메일 ${added}개를 받는 사람에 추가했습니다.`;
+    } catch (error) {
+      const messages = {
+        EXCEL_FILE_TYPE: ".xlsx 형식의 엑셀 파일을 선택해 주세요.",
+        EXCEL_FILE_SIZE: "엑셀 파일은 5MB 이하만 사용할 수 있습니다.",
+        EXCEL_EMAIL_EMPTY: "엑셀에서 이메일 주소를 찾지 못했습니다.",
+        EXCEL_RECIPIENT_LIMIT: "한 번에 이메일 주소를 30개까지 추가할 수 있습니다.",
+        RECIPIENT_INPUT_NOT_FOUND:
+          "받는 사람 입력란을 찾지 못했습니다. 작성창을 다시 열어 시도해 주세요.",
+      };
+      state.status.textContent =
+        messages[error.message] ||
+        "엑셀 파일을 읽지 못했습니다. 파일 형식과 내용을 확인해 주세요.";
+    } finally {
+      state.importing = false;
+      state.excelInput.value = "";
+      render(state);
+    }
   }
 
   function reset(state, text, { removeImage = false } = {}) {
@@ -150,6 +215,17 @@
     toggleLabel.className = "crm-tracking-toggle-label";
     toggleLabel.textContent = "추적 활성화";
     toggleControl.append(toggle, toggleLabel);
+    const excelButton = document.createElement("button");
+    excelButton.type = "button";
+    excelButton.className = "crm-excel-button";
+    excelButton.textContent = "엑셀 수신자";
+    excelButton.title =
+      "엑셀 파일의 이메일 주소를 찾아 이 작성창의 받는 사람에 추가합니다.";
+    const excelInput = document.createElement("input");
+    excelInput.type = "file";
+    excelInput.accept =
+      ".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
+    excelInput.hidden = true;
     const disclosure = document.createElement("span");
     disclosure.className = "crm-tracking-disclosure";
     disclosure.textContent = notice;
@@ -157,16 +233,19 @@
     status.className = "crm-tracking-status";
     status.setAttribute("role", "status");
     status.setAttribute("aria-live", "polite");
-    controls.append(disclosure, toggleControl, status);
+    controls.append(disclosure, toggleControl, excelButton, excelInput, status);
     const state = {
       editor,
       controls,
       toggle,
       toggleLabel,
+      excelButton,
+      excelInput,
       status,
       version: 0,
       busy: false,
       saving: false,
+      importing: false,
       result: null,
       contextId: null,
     };
@@ -180,6 +259,11 @@
         return;
       }
       void activate(state);
+    });
+    excelButton.addEventListener("click", () => excelInput.click());
+    excelInput.addEventListener("change", () => {
+      const [file] = excelInput.files;
+      if (file) void importExcel(state, file);
     });
     return state;
   }

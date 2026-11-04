@@ -90,22 +90,34 @@
       }),
     );
   }
-  function moreOptionsFor(editor) {
+  function composeRootFor(editor) {
     for (
       let root = editor.parentElement;
       root && root !== document.body;
       root = root.parentElement
     ) {
-      if (
-        [...root.querySelectorAll(selector)].some(
-          (other) => other !== editor && !editor.contains(other),
-        )
-      )
-        break;
-      const candidates = root.querySelectorAll(
-        '[command="+more"], [role="button"][aria-label], [role="button"][data-tooltip]',
-      );
-      const moreOptions = [...candidates].find((candidate) => {
+      const sendButtons = [
+        ...new Set(
+          [...root.querySelectorAll('[role="button"], button')]
+            .map(isSendButton)
+            .filter(Boolean),
+        ),
+      ];
+      if (sendButtons.length === 1) return root;
+      if (sendButtons.length > 1) break;
+    }
+    return null;
+  }
+  function moreOptionsFor(editor) {
+    const root = composeRootFor(editor);
+    if (!root) return null;
+    const candidates = root.querySelectorAll(
+      '[command="+more"], [role="button"][aria-label], [role="button"][data-tooltip]',
+    );
+    return (
+      [...candidates].find((candidate) => {
+        const rect = candidate.getBoundingClientRect();
+        if (!rect.width || !rect.height) return false;
         if (candidate.getAttribute("command") === "+more") return true;
         const label = [
           candidate.getAttribute("aria-label"),
@@ -114,10 +126,8 @@
           .filter(Boolean)
           .join(" ");
         return /(?:^|\s)(?:옵션 더보기|more options)(?:$|\s)/i.test(label);
-      });
-      if (moreOptions) return moreOptions;
-    }
-    return null;
+      }) || null
+    );
   }
   function belongsToCompose(editor, node) {
     for (
@@ -134,6 +144,85 @@
       if (root.contains(node)) return true;
     }
     return false;
+  }
+  function recipientInputFor(editor) {
+    const recipientSelector = [
+      'textarea[name="to"]',
+      'input[name="to"]',
+      'textarea[aria-label^="받는 사람"]',
+      'input[aria-label^="받는 사람"]',
+      'textarea[aria-label^="받는사람"]',
+      'input[aria-label^="받는사람"]',
+      'textarea[aria-label^="수신자"]',
+      'input[aria-label^="수신자"]',
+      'textarea[aria-label^="To"]',
+      'input[aria-label^="To"]',
+    ].join(",");
+    for (
+      let root = editor.parentElement;
+      root && root !== document.body;
+      root = root.parentElement
+    ) {
+      if (
+        [...root.querySelectorAll(selector)].some(
+          (other) => other !== editor && !editor.contains(other),
+        )
+      )
+        break;
+      const input = root.querySelector(recipientSelector);
+      if (input) return input;
+    }
+    return null;
+  }
+  function openRecipientInput(editor) {
+    const existing = recipientInputFor(editor);
+    if (existing) return existing;
+    for (
+      let root = editor.parentElement;
+      root && root !== document.body;
+      root = root.parentElement
+    ) {
+      if (
+        [...root.querySelectorAll(selector)].some(
+          (other) => other !== editor && !editor.contains(other),
+        )
+      )
+        break;
+      const trigger = [...root.querySelectorAll('[role="button"], button')].find(
+        (candidate) => {
+          const labels = [
+            candidate.getAttribute("aria-label"),
+            candidate.getAttribute("data-tooltip"),
+            candidate.getAttribute("title"),
+            candidate.textContent,
+          ];
+          return labels.some((label) =>
+            /^(?:받는\s*사람|수신자|to)$/i.test(
+              label?.replace(/\s+/g, " ").trim() || "",
+            ),
+          );
+        },
+      );
+      if (trigger) {
+        trigger.click();
+        return recipientInputFor(editor);
+      }
+    }
+    return null;
+  }
+  function setInputValue(input, value) {
+    const prototype =
+      input instanceof HTMLTextAreaElement
+        ? HTMLTextAreaElement.prototype
+        : HTMLInputElement.prototype;
+    Object.getOwnPropertyDescriptor(prototype, "value").set.call(input, value);
+    input.dispatchEvent(
+      new InputEvent("input", {
+        bubbles: true,
+        inputType: "insertText",
+        data: value,
+      }),
+    );
   }
   function isSendButton(target) {
     const element =
@@ -206,6 +295,37 @@
     remove(editor) {
       for (const img of images(editor)) img.remove();
       notify(editor);
+    },
+    addRecipients(editor, emails) {
+      if (!editor.isConnected) throw new Error("COMPOSE_CLOSED");
+      const input = openRecipientInput(editor);
+      if (!input) throw new Error("RECIPIENT_INPUT_NOT_FOUND");
+      input.focus();
+      const pending = input.value.trim();
+      setInputValue(
+        input,
+        [pending, emails.join(", ")].filter(Boolean).join(", "),
+      );
+      input.dispatchEvent(
+        new KeyboardEvent("keydown", {
+          key: "Enter",
+          code: "Enter",
+          keyCode: 13,
+          which: 13,
+          bubbles: true,
+          cancelable: true,
+        }),
+      );
+      input.dispatchEvent(
+        new KeyboardEvent("keyup", {
+          key: "Enter",
+          code: "Enter",
+          keyCode: 13,
+          which: 13,
+          bubbles: true,
+        }),
+      );
+      return emails.length;
     },
     insert(editor, imageUrl) {
       if (!editor.isConnected) throw new Error("COMPOSE_CLOSED");

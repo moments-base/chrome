@@ -70,6 +70,30 @@
   font-weight: 600;
   white-space: nowrap;
 }
+.crm-tracking-controls .crm-excel-button {
+  margin-left: 8px;
+  border: 1px solid #cbd5e1;
+  border-radius: 6px;
+  padding: 3px 7px;
+  background: white;
+  color: var(--brand-deep);
+  font: inherit;
+  font-weight: 600;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.crm-tracking-controls .crm-excel-button:hover:not(:disabled) {
+  border-color: var(--brand-cyan);
+  color: var(--brand-teal);
+}
+.crm-tracking-controls .crm-excel-button:focus-visible {
+  outline: 2px solid var(--brand-amber);
+  outline-offset: 2px;
+}
+.crm-tracking-controls .crm-excel-button:disabled {
+  opacity: 0.6;
+  cursor: default;
+}
 .crm-tracking-status {
   position: absolute;
   right: 0;

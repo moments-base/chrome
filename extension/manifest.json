@@ -4,6 +4,12 @@
   "description": "Gmail 작성창에 MomentsBase 계정의 추적 이미지를 삽입합니다.",
   "version": "0.2.1",
   "minimum_chrome_version": "116",
+  "icons": {
+    "16": "assets/logo.png",
+    "32": "assets/logo.png",
+    "48": "assets/logo.png",
+    "128": "assets/logo.png"
+  },
   "permissions": [
     "storage",
     "identity"
@@ -13,6 +19,10 @@
     "type": "module"
   },
   "action": {
+    "default_icon": {
+      "16": "assets/logo.png",
+      "32": "assets/logo.png"
+    },
     "default_popup": "popup.html",
     "default_title": "MomentsBase Mail Service"
   },
@@ -24,6 +34,7 @@
       "js": [
         "config.js",
         "errors.js",
+        "vendor/read-excel-file.min.js",
         "gmail-adapter.js",
         "content.js"
       ],
@@ -34,6 +45,6 @@
     }
   ],
   "host_permissions": [
-    "https://gourmet-pac-better-baker.trycloudflare.com/*"
+    "https://nat-cir-throws-subjects.trycloudflare.com/*"
   ]
 }
