@@ -1,10 +1,15 @@
 ﻿(() => {
   const adapter = CRM_GMAIL;
   const states = new Map();
+  const CONTEXT_CHECK_INTERVAL = 2000;
+  const SCAN_DELAY = 100;
+
+  let checkingContext = false;
+  let scanTimer;
+
   const notice =
-    "활성화하면 이 작성창의 제목·본문이 서비스 계정에 저장됩니다. 수신자는 수집하지 않습니다.";
-  const limitation =
-    "이미지 삽입됨 · 현재 서버의 이미지 반환은 미구현이며, 저장은 발송/열람 성공을 뜻하지 않습니다.";
+    "활성화하면 추적 이미지만 삽입하고, 제목·본문은 메일을 보낼 때 저장합니다. 수신자는 수집하지 않습니다.";
+
   async function send(message) {
     let response;
     try {
@@ -15,199 +20,267 @@
     if (!response?.ok) throw new Error(response?.error || "REQUEST_FAILED");
     return response.data;
   }
-  function render(s) {
-    const label = s.busy
-      ? "연결 중…"
-      : s.sync
-        ? s.sync.paused
-          ? "최신 내용 저장 재시도"
-          : "지금 저장"
-        : adapter.hasTracking(s.editor)
-          ? "저장 연결 재개"
-          : "추적 활성화 및 저장";
-    if (s.button.textContent !== label) s.button.textContent = label;
-    s.button.disabled = s.busy;
-    s.stop.hidden = !s.sync && !s.result && !adapter.hasTracking(s.editor);
+
+  function trackingEnabled(state) {
+    return Boolean(state.result || adapter.hasTracking(state.editor));
   }
-  function reset(s, text, remove = false) {
-    s.version++;
-    s.sync?.stop();
-    s.sync = null;
-    s.result = null;
-    s.contextId = null;
-    s.busy = false;
-    if (remove) adapter.remove(s.editor);
-    s.status.textContent = text;
-    render(s);
+
+  function render(state) {
+    const enabled = trackingEnabled(state);
+    state.toggle.setAttribute("aria-checked", String(enabled));
+    state.toggle.disabled = state.busy || state.saving;
   }
-  function showError(s, error) {
+
+  function reset(state, text, { removeImage = false } = {}) {
+    state.version++;
+    state.result = null;
+    state.contextId = null;
+    state.busy = false;
+    state.saving = false;
+    if (removeImage) adapter.remove(state.editor);
+    state.status.textContent = text;
+    render(state);
+  }
+
+  function showError(state, error) {
     if (["LOGIN_REQUIRED", "ACCOUNT_CHANGED"].includes(error.message))
-      reset(s, CRM_ERRORS[error.message]);
+      reset(state, CRM_ERRORS[error.message]);
     else
-      s.status.textContent =
+      state.status.textContent =
         CRM_ERRORS[error.message] || CRM_ERRORS.UPDATE_FAILED;
-    render(s);
+    render(state);
   }
-  async function activate(s) {
-    if (s.busy) return;
-    if (s.sync) {
-      await s.sync.flush();
-      render(s);
-      return;
-    }
-    s.busy = true;
-    const version = s.version;
-    render(s);
+
+  function requestTracking(editor, contextId) {
+    const trackingId = adapter.trackingId(editor);
+    if (trackingId)
+      return send({ type: "RESUME_TRACKING", trackingId, contextId });
+    return send({ type: "CREATE_TRACKING_IMAGE", contextId });
+  }
+
+  async function activate(state) {
+    if (state.busy) return;
+    if (trackingEnabled(state)) return;
+    state.busy = true;
+    const version = state.version;
+    render(state);
     try {
-      adapter.read(s.editor); // 제목/편집기 검증은 POST 전에 수행합니다.
       const { contextId } = await send({ type: "GET_TRACKING_CONTEXT" });
-      if (s.version !== version) return;
-      s.contextId = contextId;
-      const existing = adapter.trackingId(s.editor);
-      const result = existing
-        ? await send({
-            type: "RESUME_TRACKING",
-            trackingId: existing,
-            contextId,
-          })
-        : await send({ type: "CREATE_TRACKING_IMAGE", contextId });
-      if (s.version !== version || !s.editor.isConnected) return;
-      s.result = result;
-      s.sync = CRM_CREATE_SYNC({
-        read: () => adapter.read(s.editor),
-        save: (snapshot) =>
-          send({
-            type: "UPDATE_MAIL",
-            ...snapshot,
-            trackingId: result.trackingId,
-            contextId,
-          }),
-        onStatus: (text) => {
-          s.status.textContent = text;
-        },
-        onSaved: () => {
-          if (!adapter.hasTracking(s.editor))
-            adapter.insert(s.editor, result.imageUrl);
-          s.status.textContent = "제목·본문 저장 완료. " + limitation;
-          render(s);
-        },
-        onError: (error) => showError(s, error),
-      });
-      await s.sync.flush();
+      if (state.version !== version) return;
+      state.contextId = contextId;
+      const result = await requestTracking(state.editor, contextId);
+      if (state.version !== version || !state.editor.isConnected) return;
+      state.result = result;
+      if (!adapter.hasTracking(state.editor))
+        adapter.insert(state.editor, result.imageUrl);
+      state.status.textContent =
+        "추적 이미지를 삽입했습니다. 제목·본문은 메일을 보낼 때 저장합니다.";
     } catch (error) {
-      if (s.version === version) showError(s, error);
+      if (state.version === version) showError(state, error);
     } finally {
-      if (s.version === version) {
-        s.busy = false;
-        render(s);
+      if (state.version === version) {
+        state.busy = false;
+        render(state);
       }
     }
   }
+
+  async function saveOnSend(state) {
+    if (!trackingEnabled(state) || state.saving) return;
+    let snapshot, existingTrackingId;
+    try {
+      // Gmail이 작성창을 닫기 전에 전송할 내용을 먼저 캡처합니다.
+      snapshot = adapter.read(state.editor);
+      existingTrackingId = adapter.trackingId(state.editor);
+    } catch (error) {
+      showError(state, error);
+      return;
+    }
+    state.saving = true;
+    const version = state.version;
+    render(state);
+    state.status.textContent = "전송할 제목·본문 저장 중…";
+    try {
+      let { contextId, result } = state;
+      if (!contextId || !result) {
+        ({ contextId } = await send({ type: "GET_TRACKING_CONTEXT" }));
+        result = existingTrackingId
+          ? await send({
+              type: "RESUME_TRACKING",
+              trackingId: existingTrackingId,
+              contextId,
+            })
+          : await requestTracking(state.editor, contextId);
+      }
+      await send({
+        type: "UPDATE_MAIL",
+        ...snapshot,
+        trackingId: result.trackingId,
+        contextId,
+      });
+      if (state.version !== version) return;
+      state.contextId = contextId;
+      state.result = result;
+      state.status.textContent = "전송할 제목·본문을 저장했습니다.";
+    } catch (error) {
+      if (state.version === version) showError(state, error);
+    } finally {
+      if (state.version === version) {
+        state.saving = false;
+        render(state);
+      }
+    }
+  }
+
+  function createState(editor) {
+    const controls = document.createElement("div");
+    controls.className = "crm-tracking-controls";
+    controls.setAttribute("contenteditable", "false");
+    const toggleControl = document.createElement("div");
+    toggleControl.className = "crm-tracking-toggle-control";
+    const toggle = document.createElement("button");
+    toggle.type = "button";
+    toggle.className = "crm-tracking-toggle";
+    toggle.setAttribute("role", "switch");
+    toggle.setAttribute("aria-checked", "false");
+    toggle.setAttribute("aria-label", "추적 활성화");
+    toggle.title =
+      "추적을 켜면 이미지를 삽입하고, 제목·본문은 메일을 보낼 때 저장합니다.";
+    const toggleLabel = document.createElement("span");
+    toggleLabel.className = "crm-tracking-toggle-label";
+    toggleLabel.textContent = "추적 활성화";
+    toggleControl.append(toggle, toggleLabel);
+    const disclosure = document.createElement("span");
+    disclosure.className = "crm-tracking-disclosure";
+    disclosure.textContent = notice;
+    const status = document.createElement("span");
+    status.className = "crm-tracking-status";
+    status.setAttribute("role", "status");
+    status.setAttribute("aria-live", "polite");
+    controls.append(disclosure, toggleControl, status);
+    const state = {
+      editor,
+      controls,
+      toggle,
+      toggleLabel,
+      status,
+      version: 0,
+      busy: false,
+      saving: false,
+      result: null,
+      contextId: null,
+    };
+    toggle.addEventListener("click", () => {
+      if (trackingEnabled(state)) {
+        reset(
+          state,
+          "추적 이미지를 제거했습니다. 서버의 기존 기록은 유지됩니다.",
+          { removeImage: true },
+        );
+        return;
+      }
+      void activate(state);
+    });
+    return state;
+  }
+
   function scan() {
-    for (const [editor, s] of states) {
+    for (const [editor, state] of states) {
       if (!editor.isConnected) {
-        s.sync?.stop();
-        s.version++;
-        s.controls.remove();
+        state.version++;
+        state.controls.remove();
         states.delete(editor);
       }
     }
     for (const editor of adapter.editors()) {
-      let s = states.get(editor);
-      if (!s) {
-        const controls = document.createElement("div");
-        controls.className = "crm-tracking-controls";
-        controls.setAttribute("contenteditable", "false");
-        const button = document.createElement("button");
-        button.type = "button";
-        const stop = document.createElement("button");
-        stop.type = "button";
-        stop.textContent = "연결 해제";
-        stop.title =
-          "자동 저장을 중지하고 이 작성창의 추적 이미지를 제거합니다. 서버에 저장한 메일은 삭제하지 않습니다.";
-        const disclosure = document.createElement("span");
-        disclosure.textContent = notice;
-        const status = document.createElement("span");
-        status.setAttribute("role", "status");
-        status.setAttribute("aria-live", "polite");
-        controls.append(disclosure, button, stop, status);
-        s = {
-          editor,
-          controls,
-          button,
-          stop,
-          status,
-          version: 0,
-          busy: false,
-          sync: null,
-          result: null,
-          contextId: null,
-        };
-        button.addEventListener("click", () => void activate(s));
-        stop.addEventListener("click", () =>
-          reset(
-            s,
-            "저장을 중지하고 이미지를 제거했습니다. 서버의 기존 기록은 유지됩니다.",
-            true,
-          ),
-        );
-        states.set(editor, s);
+      let state = states.get(editor);
+      if (!state) {
+        state = createState(editor);
+        states.set(editor, state);
       }
-      if (s.controls.parentNode !== editor.parentNode)
-        adapter.mount(editor, s.controls);
-      render(s);
+      adapter.mount(editor, state.controls);
+      render(state);
     }
   }
-  document.addEventListener(
-    "input",
-    (event) => {
-      for (const s of states.values())
-        if (s.sync && adapter.isEdit(s.editor, event.target)) s.sync.change();
-    },
-    true,
-  );
-  document.addEventListener(
-    "change",
-    (event) => {
-      for (const s of states.values())
-        if (s.sync && adapter.isEdit(s.editor, event.target)) s.sync.change();
-    },
-    true,
-  );
-  let checking = false;
-  setInterval(async () => {
-    if (checking || ![...states.values()].some((s) => s.contextId)) return;
-    checking = true;
+
+  function handleSend(event) {
+    for (const state of states.values()) {
+      if (adapter.isSend(state.editor, event.target)) {
+        void saveOnSend(state);
+        return;
+      }
+    }
+  }
+
+  function handleSendShortcut(event) {
+    if (
+      event.key !== "Enter" ||
+      (!event.ctrlKey && !event.metaKey) ||
+      event.shiftKey ||
+      event.altKey
+    )
+      return;
+    for (const state of states.values()) {
+      if (state.editor.contains(event.target)) {
+        void saveOnSend(state);
+        return;
+      }
+    }
+  }
+
+  function isCurrentContext({ state, version, contextId }) {
+    return state.version === version && state.contextId === contextId;
+  }
+
+  async function checkContext() {
+    if (checkingContext) return;
     // 응답 대기 중 사용자가 해제/재연결한 작성창에는 이전 조회를 적용하지 않습니다.
     const pending = [...states.values()]
-      .filter((s) => s.contextId)
-      .map((s) => ({ s, version: s.version, contextId: s.contextId }));
+      .filter((state) => state.contextId)
+      .map((state) => ({
+        state,
+        version: state.version,
+        contextId: state.contextId,
+      }));
+    if (!pending.length) return;
+    checkingContext = true;
     try {
       const { contextId } = await send({ type: "GET_TRACKING_CONTEXT" });
-      for (const { s, version, contextId: previous } of pending)
-        if (s.version === version && s.contextId === previous && previous !== contextId)
-          reset(s, CRM_ERRORS.ACCOUNT_CHANGED);
+      for (const snapshot of pending) {
+        if (isCurrentContext(snapshot) && snapshot.contextId !== contextId)
+          reset(snapshot.state, CRM_ERRORS.ACCOUNT_CHANGED);
+      }
     } catch (error) {
-      for (const { s, version, contextId } of pending)
-        if (s.version === version && s.contextId === contextId)
+      for (const snapshot of pending) {
+        if (isCurrentContext(snapshot))
           // 통신 실패는 계정 변경의 증거가 아닙니다. ID와 저장 재시도 상태를 유지합니다.
-          showError(s, error);
+          showError(snapshot.state, error);
+      }
     } finally {
-      checking = false;
+      checkingContext = false;
     }
-  }, 2000);
-  let timer;
-  new MutationObserver(() => {
-    if (timer) return;
-    timer = setTimeout(() => {
-      timer = undefined;
+  }
+
+  function scheduleScan() {
+    if (scanTimer) return;
+    scanTimer = setTimeout(() => {
+      scanTimer = undefined;
       scan();
-    }, 100);
-  }).observe(document.body, {
-    childList: true,
-    subtree: true,
-    attributes: true,
-    attributeFilter: ["contenteditable", "src"],
-  });
-  scan();
+    }, SCAN_DELAY);
+  }
+
+  function start() {
+    document.addEventListener("click", handleSend, true);
+    document.addEventListener("keydown", handleSendShortcut, true);
+    setInterval(checkContext, CONTEXT_CHECK_INTERVAL);
+    new MutationObserver(scheduleScan).observe(document.body, {
+      childList: true,
+      subtree: true,
+      attributes: true,
+      attributeFilter: ["contenteditable", "src"],
+    });
+    scan();
+  }
+
+  start();
 })();

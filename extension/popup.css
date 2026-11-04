@@ -1,9 +1,13 @@
 :root {
+  --brand-deep: #224248;
+  --brand-teal: #325e6a;
+  --brand-cyan: #44a1a4;
+  --brand-amber: #ff9a00;
   color-scheme: light;
   font:
     13px/1.6 system-ui,
     sans-serif;
-  color: #172b46;
+  color: var(--brand-deep);
   background: #f6f8fb;
 }
 * {
@@ -15,12 +19,13 @@ body {
 }
 header {
   display: flex;
-  gap: 12px;
-  align-items: center;
+  flex-direction: column;
+  gap: 8px;
+  align-items: flex-start;
   padding: 22px 22px 16px;
 }
 .brand {
-  background: #153d65;
+  background: var(--brand-deep);
   color: white;
   border-radius: 12px;
   padding: 12px 8px;
@@ -70,7 +75,7 @@ button {
   border: none;
   border-radius: 8px;
   padding: 10px 12px;
-  background: #155e9a;
+  background: var(--brand-teal);
   color: white;
   font: inherit;
   font-weight: 600;
@@ -86,7 +91,7 @@ button:disabled {
 }
 button:focus-visible,
 summary:focus-visible {
-  outline: 2px solid #0284c7;
+  outline: 2px solid var(--brand-cyan);
   outline-offset: 3px;
 }
 [hidden] {
@@ -110,6 +115,7 @@ li {
   margin: 6px 0;
 }
 .notice {
+  border-left: 3px solid var(--brand-amber);
   padding: 12px;
   background: #eaf1f8;
   border-radius: 8px;

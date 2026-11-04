@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
-  "name": "CRM Mail Tracking",
-  "description": "Gmail 작성창에 CRM 계정의 추적 이미지를 삽입합니다.",
+  "name": "MomentsBase Mail Service",
+  "description": "Gmail 작성창에 MomentsBase 계정의 추적 이미지를 삽입합니다.",
   "version": "0.2.1",
   "minimum_chrome_version": "116",
   "permissions": [
@@ -14,7 +14,7 @@
   },
   "action": {
     "default_popup": "popup.html",
-    "default_title": "CRM Mail Tracking"
+    "default_title": "MomentsBase Mail Service"
   },
   "content_scripts": [
     {
@@ -25,7 +25,6 @@
         "config.js",
         "errors.js",
         "gmail-adapter.js",
-        "mail-sync.js",
         "content.js"
       ],
       "css": [
@@ -35,6 +34,6 @@
     }
   ],
   "host_permissions": [
-    "http://localhost:8080/*"
+    "https://gourmet-pac-better-baker.trycloudflare.com/*"
   ]
 }

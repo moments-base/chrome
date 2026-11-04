@@ -3,15 +3,14 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>CRM Mail Tracking</title>
+    <title>MomentsBase Mail Service</title>
     <link rel="stylesheet" href="popup.css" />
   </head>
   <body>
     <header>
-      <span class="brand">CRM</span>
+      <brand-dots></brand-dots>
       <div>
-        <h1>Mail Tracking</h1>
-        <p>Gmail에 추적 이미지 추가</p>
+        <h1>MomentsBase Mail Service</h1>
       </div>
     </header>
     <main>
@@ -40,19 +39,11 @@
         작성·미리보기·프록시에서도 발생합니다. 실제 열람 여부나 열람 횟수를
         보장하지 않습니다.
       </p>
-      <details>
-        <summary>연결 설정</summary>
-        <dl>
-          <dt>API 서버</dt>
-          <dd id="api">—</dd>
-          <dt>서버에 등록할 리다이렉트 URI</dt>
-          <dd id="redirect">—</dd>
-        </dl>
-      </details>
     </main>
     <footer>
       활성화한 작성창의 제목·본문을 저장하며, 수신자는 수집하지 않습니다.
     </footer>
+    <script src="brand-dots.js"></script>
     <script src="errors.js"></script>
     <script src="popup.js" type="module"></script>
   </body>

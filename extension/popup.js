@@ -9,7 +9,7 @@ async function send(type) {
 }
 function errorText(error) {
   return (
-    globalThis.CRM_ERRORS[error.message] || globalThis.CRM_ERRORS.NETWORK_ERROR
+    globalThis.CRM_ERRORS[error.message] || globalThis.CRM_ERRORS.REQUEST_FAILED
   );
 }
 async function refresh() {
@@ -18,8 +18,10 @@ async function refresh() {
   try {
     const data = await send("GET_STATUS");
     loginPending = data.loginPending;
-    $("api").textContent = data.apiBase;
-    $("redirect").textContent = data.redirectUri;
+    const api = $("api");
+    const redirect = $("redirect");
+    if (api) api.textContent = data.apiBase;
+    if (redirect) redirect.textContent = data.redirectUri;
     $("account").textContent = data.authenticated
       ? data.profile.name || data.profile.email
       : "연결되지 않음";

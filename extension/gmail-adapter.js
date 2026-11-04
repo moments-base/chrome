@@ -45,11 +45,14 @@
         )
       )
         break;
-      const inputs = root.querySelectorAll(
-        'input[name="subjectbox"], input[name="subject"]',
-      );
-      if (inputs.length === 1) return inputs[0];
-      if (inputs.length > 1) break;
+      // Gmail은 편집용 제목과 내부용 제목을 함께 둘 수 있습니다.
+      // 사용자 입력을 받는 subjectbox를 우선하고, 없을 때만 subject를 사용합니다.
+      const subjectBoxes = root.querySelectorAll('input[name="subjectbox"]');
+      if (subjectBoxes.length === 1) return subjectBoxes[0];
+      if (subjectBoxes.length > 1) break;
+      const subjects = root.querySelectorAll('input[name="subject"]');
+      if (subjects.length === 1) return subjects[0];
+      if (subjects.length > 1) break;
     }
     throw new Error("COMPOSE_UNSUPPORTED");
   }
@@ -87,6 +90,70 @@
       }),
     );
   }
+  function moreOptionsFor(editor) {
+    for (
+      let root = editor.parentElement;
+      root && root !== document.body;
+      root = root.parentElement
+    ) {
+      if (
+        [...root.querySelectorAll(selector)].some(
+          (other) => other !== editor && !editor.contains(other),
+        )
+      )
+        break;
+      const candidates = root.querySelectorAll(
+        '[command="+more"], [role="button"][aria-label], [role="button"][data-tooltip]',
+      );
+      const moreOptions = [...candidates].find((candidate) => {
+        if (candidate.getAttribute("command") === "+more") return true;
+        const label = [
+          candidate.getAttribute("aria-label"),
+          candidate.getAttribute("data-tooltip"),
+        ]
+          .filter(Boolean)
+          .join(" ");
+        return /(?:^|\s)(?:옵션 더보기|more options)(?:$|\s)/i.test(label);
+      });
+      if (moreOptions) return moreOptions;
+    }
+    return null;
+  }
+  function belongsToCompose(editor, node) {
+    for (
+      let root = editor.parentElement;
+      root && root !== document.body;
+      root = root.parentElement
+    ) {
+      if (
+        [...root.querySelectorAll(selector)].some(
+          (other) => other !== editor && !editor.contains(other),
+        )
+      )
+        break;
+      if (root.contains(node)) return true;
+    }
+    return false;
+  }
+  function isSendButton(target) {
+    const element =
+      target instanceof Element ? target : target?.parentElement || null;
+    const button = element?.closest('[role="button"], button');
+    if (!button) return null;
+    if (button.classList.contains("aoO")) return button;
+    const labels = [
+      button.getAttribute("aria-label"),
+      button.getAttribute("data-tooltip"),
+      button.getAttribute("title"),
+      button.textContent,
+    ];
+    return labels.some((label) => {
+      const normalized = label?.replace(/\p{Cf}/gu, "").trim();
+      return /^(?:보내기|send)(?:\s*[（(].*[）)])?$/i.test(normalized || "");
+    })
+      ? button
+      : null;
+  }
   globalThis.CRM_GMAIL = Object.freeze({
     editors: () =>
       [...document.querySelectorAll(selector)].filter(
@@ -116,8 +183,25 @@
         return false;
       }
     },
+    isSend(editor, target) {
+      const button = isSendButton(target);
+      return Boolean(button && belongsToCompose(editor, button));
+    },
     mount(editor, controls) {
-      editor.parentNode.insertBefore(controls, editor);
+      const moreOptions = moreOptionsFor(editor);
+      if (moreOptions) {
+        if (
+          controls.parentNode !== moreOptions.parentNode ||
+          controls.nextElementSibling !== moreOptions
+        )
+          moreOptions.parentNode.insertBefore(controls, moreOptions);
+        return;
+      }
+      if (
+        controls.parentNode !== editor.parentNode ||
+        controls.previousElementSibling !== editor
+      )
+        editor.parentNode.insertBefore(controls, editor.nextSibling);
     },
     remove(editor) {
       for (const img of images(editor)) img.remove();

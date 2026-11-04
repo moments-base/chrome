@@ -1,35 +1,90 @@
 .crm-tracking-controls {
-  display: flex;
-  flex-wrap: wrap;
+  --brand-deep: #224248;
+  --brand-teal: #325e6a;
+  --brand-cyan: #44a1a4;
+  --brand-amber: #ff9a00;
+  position: relative;
+  display: inline-flex;
   align-items: center;
-  gap: 8px;
-  padding: 8px 4px;
-  margin-bottom: 6px;
-  border-bottom: 1px solid #e2e8f0;
+  align-self: center;
+  flex: 0 0 auto;
+  padding: 0 6px;
+  margin: 0;
+  border: 0;
   font:
     12px/1.5 system-ui,
     sans-serif;
-  color: #475569;
+  color: var(--brand-deep);
 }
-.crm-tracking-controls button {
-  border: 1px solid #cbd5e1;
-  border-radius: 16px;
-  padding: 5px 12px;
-  background: #f0f9ff;
-  color: #075985;
-  font: inherit;
-  font-weight: 600;
+.crm-tracking-disclosure {
+  display: none;
+}
+.crm-tracking-toggle-control {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+}
+.crm-tracking-controls .crm-tracking-toggle {
+  position: relative;
+  width: 36px;
+  height: 20px;
+  flex: 0 0 auto;
+  border: 0;
+  border-radius: 999px;
+  padding: 0;
+  background: #cbd5e1;
   cursor: pointer;
+  transition: background-color 160ms ease;
 }
-.crm-tracking-controls button:hover {
-  background: #e0f2fe;
+.crm-tracking-controls .crm-tracking-toggle::after {
+  content: "";
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  background: white;
+  box-shadow: 0 1px 3px rgb(15 23 42 / 25%);
+  transition: transform 160ms ease;
 }
-.crm-tracking-controls button:focus-visible {
-  outline: 2px solid #0284c7;
+.crm-tracking-controls .crm-tracking-toggle[aria-checked="true"] {
+  background: var(--brand-teal);
+}
+.crm-tracking-controls .crm-tracking-toggle[aria-checked="true"]::after {
+  transform: translateX(16px);
+}
+.crm-tracking-controls .crm-tracking-toggle:hover:not(:disabled) {
+  background: var(--brand-cyan);
+}
+.crm-tracking-controls .crm-tracking-toggle:focus-visible {
+  outline: 2px solid var(--brand-amber);
   outline-offset: 2px;
 }
-.crm-tracking-controls button:disabled {
-  background: #f1f5f9;
-  color: #64748b;
+.crm-tracking-controls .crm-tracking-toggle:disabled {
+  opacity: 0.6;
   cursor: default;
+}
+.crm-tracking-toggle-label {
+  color: var(--brand-deep);
+  font-weight: 600;
+  white-space: nowrap;
+}
+.crm-tracking-status {
+  position: absolute;
+  right: 0;
+  bottom: calc(100% + 8px);
+  z-index: 10;
+  width: max-content;
+  max-width: 280px;
+  padding: 7px 9px;
+  border: 1px solid #dbe4ef;
+  border-radius: 8px;
+  background: white;
+  box-shadow: 0 4px 12px rgb(15 23 42 / 15%);
+  color: var(--brand-deep);
+  white-space: normal;
+}
+.crm-tracking-status:empty {
+  display: none;
 }
