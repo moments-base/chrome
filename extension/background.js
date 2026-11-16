@@ -1,287 +1,401 @@
 import "./config.js";
-import "./errors.js";
-import {
-  authorizeMessage,
-  fail,
-  validateConfig,
-  makePkce,
-  parseCallback,
-  tokenExpiry,
-  validateTracking,
-  validateMail,
-  validateTrackingId,
-  publicProfile,
-} from "./core.js";
 
-const config = globalThis.CRM_CONFIG;
-const session = chrome.storage.session;
-const ready = session.setAccessLevel({ accessLevel: "TRUSTED_CONTEXTS" });
+const API_BASE = globalThis.CRM_CONFIG.API_BASE;
+class ConnectionError extends Error {}
+let connectJob;
 let loginJob;
-let generation = 0;
-const saves = new Map();
 
-async function trackingContext(expected) {
-  const token = await getToken();
-  const { authContext } = await session.get("authContext");
-  if (!authContext || (expected !== undefined && expected !== authContext))
-    fail("ACCOUNT_CHANGED");
-  return { token, contextId: authContext };
-}
-
-async function linkedMail(message) {
-  validateTrackingId(message.trackingId);
-  const auth = await trackingContext(message.contextId || "");
-  const key = `mail:${message.trackingId}`;
-  if ((await session.get(key))[key] !== auth.contextId)
-    fail("DRAFT_NOT_LINKED");
-  return auth;
-}
-
-async function request(path, options = {}) {
-  validateConfig(config);
+function validateApiBase() {
+  let apiOrigin;
   try {
-    return await fetch(`${config.API_BASE}${path}`, {
+    apiOrigin = new URL(API_BASE);
+  } catch {
+    throw new ConnectionError("config.js의 API_BASE를 서버 주소로 설정해 주세요.");
+  }
+  const localBackend = ["localhost", "127.0.0.1"].includes(apiOrigin.hostname);
+  if (apiOrigin.origin !== API_BASE ||
+    (apiOrigin.protocol !== "https:" && !(localBackend && apiOrigin.protocol === "http:")))
+    throw new ConnectionError("config.js의 API_BASE를 HTTPS 서버 주소로 설정해 주세요.");
+}
+
+function tokenExpiresAt(token) {
+  try {
+    const encoded = token
+      .split(".")[1]
+      .replaceAll("-", "+")
+      .replaceAll("_", "/");
+    const { exp } = JSON.parse(
+      atob(encoded.padEnd(Math.ceil(encoded.length / 4) * 4, "=")),
+    );
+    return Number.isFinite(exp) ? exp * 1000 : 0;
+  } catch {
+    return 0;
+  }
+}
+
+async function currentToken() {
+  const { accessToken, userId } = await chrome.storage.session.get([
+    "accessToken",
+    "userId",
+  ]);
+  if (accessToken && userId && tokenExpiresAt(accessToken) > Date.now() + 5000)
+    return accessToken;
+  if (accessToken)
+    await chrome.storage.session.remove(["accessToken", "userId"]);
+  return null;
+}
+
+async function api(path, options = {}) {
+  validateApiBase();
+  const accessToken = await currentToken();
+  let response;
+  try {
+    response = await fetch(`${API_BASE}${path}`, {
       ...options,
+      headers: {
+        ...(accessToken ? { Authorization: `Bearer ${accessToken}` } : {}),
+        ...options.headers,
+      },
+      cache: "no-store",
       credentials: "omit",
       redirect: "error",
-      cache: "no-store",
       signal: AbortSignal.timeout(20_000),
     });
   } catch {
-    fail("NETWORK_ERROR");
+    throw new ConnectionError(
+      "Gmail 연동을 시작할 수 없습니다. 잠시 후 다시 시도해 주세요.",
+    );
   }
-}
-
-async function clearToken(token) {
-  const current = await session.get("accessToken");
-  if (current.accessToken === token)
-    await session.remove(["accessToken", "authContext"]);
-}
-
-async function getToken() {
-  const { accessToken } = await session.get("accessToken");
-  if (!accessToken) fail("LOGIN_REQUIRED");
-  try {
-    if (tokenExpiry(accessToken) <= Date.now() + 5000) fail("LOGIN_REQUIRED");
-  } catch {
-    await clearToken(accessToken);
-    fail("LOGIN_REQUIRED");
-  }
-  return accessToken;
-}
-
-async function authenticated(path, method, auth, body) {
-  await trackingContext(auth.contextId);
-  const token = auth.token;
-  const response = await request(path, {
-    method,
-    headers: {
-      Authorization: `Bearer ${token}`,
-      ...(body ? { "Content-Type": "application/json" } : {}),
-    },
-    ...(body ? { body: JSON.stringify(body) } : {}),
-  });
-  if (response.status === 401) {
-    await clearToken(token);
-    fail("LOGIN_REQUIRED");
-  }
-  if (response.status === 403) fail("FORBIDDEN");
-  if (response.status === 402) fail("PLAN_REQUIRED");
-  if (response.status === 400) fail("INVALID_MAIL_CONTENT");
+  if (response.status === 401 || response.status === 403)
+    throw new ConnectionError("MomentsBase 로그인 후 다시 시도해 주세요.");
+  if (!response.ok)
+    throw new ConnectionError("Gmail 연동에 실패했습니다. 다시 시도해 주세요.");
   return response;
 }
 
-async function getProfile(token) {
-  const response = await request("/api/auth/me", {
-    headers: { Authorization: `Bearer ${token}` },
-  });
-  if (response.status === 401) {
-    await clearToken(token);
-    fail("LOGIN_REQUIRED");
-  }
-  if (response.status === 403) fail("FORBIDDEN");
-  if (!response.ok) fail("REQUEST_FAILED");
-  try {
-    return publicProfile(await response.json());
-  } catch {
-    fail("INVALID_PROFILE");
-  }
+async function getStatus() {
+  validateApiBase();
+  const { gmailConnected = false, gmailConnectedUserId } =
+    await chrome.storage.local.get(["gmailConnected", "gmailConnectedUserId"]);
+  const { userId } = await chrome.storage.session.get("userId");
+  return {
+    connected: gmailConnected && (!userId || userId === gmailConnectedUserId),
+    connecting: Boolean(connectJob),
+  };
+}
+
+function parseOAuthCallback(callback, redirectUri, state) {
+  if (!callback)
+    throw new ConnectionError(
+      "Google 인증을 완료하지 못했습니다. 다시 시도해 주세요.",
+    );
+  const result = new URL(callback);
+  const expected = new URL(redirectUri);
+  if (
+    result.origin !== expected.origin ||
+    result.pathname !== expected.pathname ||
+    result.searchParams.getAll("state").length !== 1 ||
+    result.searchParams.get("state") !== state
+  )
+    throw new ConnectionError(
+      "Google 인증을 확인할 수 없습니다. 다시 시도해 주세요.",
+    );
+  if (result.searchParams.get("error"))
+    throw new ConnectionError("Google 인증이 취소되었습니다.");
+  const codes = result.searchParams.getAll("code");
+  if (codes.length !== 1 || !codes[0])
+    throw new ConnectionError(
+      "Google 인증을 확인할 수 없습니다. 다시 시도해 주세요.",
+    );
+  return codes[0];
 }
 
 async function login() {
-  validateConfig(config);
-  const epoch = generation;
-  const pending = {
-    ...(await makePkce()),
-    redirectUri: chrome.identity.getRedirectURL("auth"),
-    createdAt: Date.now(),
-  };
-  await session.set({ pendingAuth: pending });
+  const redirectUri = chrome.identity.getRedirectURL();
+  const state = btoa(
+    String.fromCharCode(...crypto.getRandomValues(new Uint8Array(32))),
+  )
+    .replaceAll("+", "-")
+    .replaceAll("/", "_")
+    .replace(/=+$/, "");
+  const url = new URL("https://accounts.google.com/o/oauth2/v2/auth");
+  url.searchParams.set("client_id", globalThis.CRM_CONFIG.GOOGLE_CLIENT_ID);
+  url.searchParams.set("redirect_uri", redirectUri);
+  url.searchParams.set("response_type", "code");
+  url.searchParams.set("scope", "openid email profile");
+  url.searchParams.set("prompt", "select_account");
+  url.searchParams.set("state", state);
+  let callback;
   try {
-    const url = new URL("https://accounts.google.com/o/oauth2/v2/auth");
-    url.searchParams.set("client_id", config.GOOGLE_CLIENT_ID);
-    url.searchParams.set("response_type", "code");
-    url.searchParams.set("scope", "openid email profile");
-    url.searchParams.set("prompt", "select_account");
-    url.searchParams.set("state", pending.state);
-    url.searchParams.set("redirect_uri", pending.redirectUri);
-    let callback;
-    try {
-      callback = await chrome.identity.launchWebAuthFlow({
-        url: url.href,
-        interactive: true,
-      });
-    } catch {
-      fail("LOGIN_CANCELLED");
-    }
-    const saved = (await session.get("pendingAuth")).pendingAuth;
-    if (epoch !== generation || saved?.state !== pending.state)
-      fail("INVALID_CALLBACK");
-    const code = parseCallback(callback, saved);
-    const response = await request("/api/auth/google", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        code,
-        redirectUri: saved.redirectUri,
-      }),
+    callback = await chrome.identity.launchWebAuthFlow({
+      url: url.href,
+      interactive: true,
     });
-    if ([404, 405, 501].includes(response.status)) fail("AUTH_NOT_IMPLEMENTED");
-    if (!response.ok) fail("REQUEST_FAILED");
-    const match = /^Bearer ([A-Za-z0-9_.-]+)$/i.exec(
-      response.headers.get("Authorization") || "",
+  } catch {
+    throw new ConnectionError(
+      "MomentsBase 로그인을 완료하지 못했습니다. 다시 시도해 주세요.",
     );
-    if (!match || tokenExpiry(match[1]) <= Date.now() + 5000)
-      fail("INVALID_TOKEN");
-    const profile = await getProfile(match[1]);
-    if (epoch !== generation) fail("LOGIN_CANCELLED");
-    await session.set({
-      accessToken: match[1],
-      authContext: (await makePkce()).state,
-    });
-    // 로그아웃과 저장이 겹쳐도 늦은 로그인 결과를 남기지 않습니다.
-    if (epoch !== generation) {
-      await clearToken(match[1]);
-      fail("LOGIN_CANCELLED");
-    }
-    return { authenticated: true, profile };
-  } finally {
-    const saved = (await session.get("pendingAuth")).pendingAuth;
-    if (saved?.state === pending.state) await session.remove("pendingAuth");
   }
+  const code = parseOAuthCallback(callback, redirectUri, state);
+  const response = await api("/api/auth/google", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ code, redirectUri }),
+  });
+  const authorization = response.headers.get("Authorization") || "";
+  const match = /^Bearer ([A-Za-z0-9_.-]+)$/i.exec(authorization);
+  if (!match || tokenExpiresAt(match[1]) <= Date.now() + 5000)
+    throw new ConnectionError(
+      "MomentsBase 로그인을 완료하지 못했습니다. 다시 시도해 주세요.",
+    );
+  const profile = await response.json();
+  if (!profile?.id)
+    throw new ConnectionError(
+      "MomentsBase 로그인을 완료하지 못했습니다. 다시 시도해 주세요.",
+    );
+  const { gmailConnected, gmailConnectedUserId } =
+    await chrome.storage.local.get(["gmailConnected", "gmailConnectedUserId"]);
+  if (gmailConnected && gmailConnectedUserId !== profile.id)
+    await chrome.storage.local.remove([
+      "gmailConnected",
+      "gmailConnectedUserId",
+    ]);
+  await chrome.storage.session.set({
+    accessToken: match[1],
+    userId: profile.id,
+  });
+  return match[1];
 }
 
-async function handle(message) {
-  await ready;
-  if (message.type === "LOGOUT") {
-    generation++;
-    await session.remove(["accessToken", "pendingAuth", "authContext"]);
-    return { authenticated: false };
-  }
-  if (message.type === "GET_STATUS") {
-    const metadata = {
-      apiBase: config.API_BASE,
-      redirectUri: chrome.identity.getRedirectURL("auth"),
-      loginPending: Boolean(loginJob),
-    };
-    try {
-      validateConfig(config);
-    } catch {
-      return { ...metadata, authenticated: false, configured: false };
-    }
-    try {
-      const token = await getToken();
-      return {
-        ...metadata,
-        configured: true,
-        authenticated: true,
-        profile: await getProfile(token),
-      };
-    } catch (error) {
-      if (error.message === "LOGIN_REQUIRED")
-        return { ...metadata, configured: true, authenticated: false };
-      throw error;
-    }
-  }
-  if (message.type === "LOGIN") {
-    if (loginJob) fail("LOGIN_BUSY");
-    loginJob = login();
-    try {
-      return await loginJob;
-    } finally {
+async function ensureLogin() {
+  const token = await currentToken();
+  if (token) return token;
+  if (!loginJob)
+    loginJob = login().finally(() => {
       loginJob = undefined;
-    }
+    });
+  return loginJob;
+}
+
+async function connectGmail() {
+  await ensureLogin();
+  const authorizationResponse = await api(
+    "/api/auth/google/gmail/authorization-url",
+  );
+  const { authorizationUrl } = await authorizationResponse.json();
+  let url;
+  try {
+    url = new URL(authorizationUrl);
+  } catch {
+    throw new ConnectionError(
+      "Gmail 연동을 시작할 수 없습니다. 잠시 후 다시 시도해 주세요.",
+    );
   }
-  if (message.type === "GET_TRACKING_CONTEXT") {
-    const { contextId } = await trackingContext();
-    return { contextId };
+  const state = url.searchParams.get("state");
+  const redirectUri = url.searchParams.get("redirect_uri");
+  const extensionRedirectUrl = chrome.identity.getRedirectURL();
+  const extensionRedirect = new URL(extensionRedirectUrl);
+  let expectedRedirect;
+  try {
+    expectedRedirect = new URL(redirectUri);
+  } catch {
+    throw new ConnectionError(
+      "Gmail 연동을 시작할 수 없습니다. 잠시 후 다시 시도해 주세요.",
+    );
   }
-  if (message.type === "RESUME_TRACKING") {
-    await linkedMail(message);
-    return validateTracking(message, config.API_BASE);
+  if (
+    url.origin !== "https://accounts.google.com" ||
+    url.pathname !== "/o/oauth2/v2/auth" ||
+    !state ||
+    expectedRedirect.origin !== extensionRedirect.origin
+  ) {
+    throw new ConnectionError(
+      "Gmail 연동을 시작할 수 없습니다. 잠시 후 다시 시도해 주세요.",
+    );
   }
-  if (message.type === "UPDATE_MAIL") {
-    const body = validateMail(message);
-    // 같은 ID를 쓰는 여러 탭의 요청도 직렬화하며 실패한 요청은 자동 재송신하지 않습니다.
-    const previous = saves.get(message.trackingId) || Promise.resolve();
-    const job = previous
-      .catch(() => {})
-      .then(async () => {
-        const auth = await linkedMail(message);
-        const response = await authenticated(
-          `/api/mail/${message.trackingId}`,
-          "PATCH",
-          auth,
-          body,
-        );
-        await trackingContext(auth.contextId);
-        if (![200, 204].includes(response.status)) fail("UPDATE_FAILED");
-        return { saved: true };
-      });
-    saves.set(message.trackingId, job);
-    try {
-      return await job;
-    } finally {
-      if (saves.get(message.trackingId) === job)
-        saves.delete(message.trackingId);
-    }
+
+  let callback;
+  try {
+    callback = await chrome.identity.launchWebAuthFlow({
+      url: url.href,
+      interactive: true,
+    });
+  } catch {
+    throw new ConnectionError(
+      "Google 인증을 완료하지 못했습니다. 다시 시도해 주세요.",
+    );
   }
-  if (message.type === "CREATE_TRACKING_IMAGE") {
-    const epoch = generation;
-    const auth = await trackingContext(message.contextId || "");
-    const response = await authenticated("/api/mail/images", "POST", auth);
-    if (epoch !== generation) fail("LOGIN_REQUIRED");
-    if ([204, 404, 405, 501].includes(response.status))
-      fail("TRACKING_NOT_IMPLEMENTED");
-    if (![200, 201].includes(response.status)) fail("REQUEST_FAILED");
-    let result;
-    try {
-      result = await response.json();
-    } catch {
-      fail("INVALID_TRACKING_ID");
-    }
-    if (epoch !== generation) fail("LOGIN_REQUIRED");
-    await trackingContext(auth.contextId);
-    const tracking = validateTracking(result, config.API_BASE);
-    await session.set({ [`mail:${tracking.trackingId}`]: auth.contextId });
-    await trackingContext(auth.contextId);
-    return tracking;
+  if (!callback)
+    throw new ConnectionError(
+      "Google 인증을 완료하지 못했습니다. 다시 시도해 주세요.",
+    );
+  const result = new URL(callback);
+  if (
+    result.origin !== expectedRedirect.origin ||
+    result.pathname !== expectedRedirect.pathname ||
+    result.searchParams.getAll("state").length !== 1 ||
+    result.searchParams.get("state") !== state
+  ) {
+    throw new ConnectionError("Gmail 연동에 실패했습니다. 다시 시도해 주세요.");
   }
-  fail("INVALID_MESSAGE");
+  if (result.searchParams.get("error"))
+    throw new ConnectionError("Gmail 권한 요청이 취소되었습니다.");
+  const codes = result.searchParams.getAll("code");
+  if (codes.length !== 1 || !codes[0])
+    throw new ConnectionError("Gmail 연동에 실패했습니다. 다시 시도해 주세요.");
+
+  await api("/api/auth/google/gmail/connect", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ code: codes[0], state }),
+  });
+  const { userId } = await chrome.storage.session.get("userId");
+  await chrome.storage.local.set({
+    gmailConnected: true,
+    gmailConnectedUserId: userId,
+  });
+  return { connected: true, connecting: false };
+}
+
+function validateMail(message) {
+  const email = /^[^\s@<>]+@[^\s@<>]+\.[^\s@<>]+$/;
+  for (const key of ["to", "cc", "bcc"]) {
+    if (
+      !Array.isArray(message[key]) ||
+      message[key].length > 100 ||
+      message[key].some(
+        (value) => typeof value !== "string" || !email.test(value),
+      )
+    )
+      throw new ConnectionError("받는사람과 참조 주소를 확인해 주세요.");
+  }
+  if (!message.to.length)
+    throw new ConnectionError("받는사람을 입력해 주세요.");
+  if (typeof message.subject !== "string" || message.subject.length > 255)
+    throw new ConnectionError("제목은 255자 이하로 입력해 주세요.");
+  if (typeof message.bodyHtml !== "string" || !message.bodyHtml.trim())
+    throw new ConnectionError("메일 본문을 입력해 주세요.");
+  return {
+    to: message.to,
+    cc: message.cc,
+    bcc: message.bcc,
+    subject: message.subject,
+    bodyHtml: message.bodyHtml,
+  };
+}
+
+async function submitMail(message, schedule = false) {
+  const body = validateMail(message);
+  body.scheduledAt = null;
+  if (schedule) {
+    const { scheduledAt } = message;
+    if (
+      typeof scheduledAt !== "string" ||
+      !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(?::\d{2}(?:\.\d{1,3})?)?$/.test(
+        scheduledAt,
+      )
+    )
+      throw new ConnectionError("예약 일시 형식을 확인해 주세요.");
+    body.scheduledAt = scheduledAt;
+  }
+  if (!(await getStatus()).connected)
+    throw new ConnectionError("먼저 Gmail을 연동해 주세요.");
+  const token = await ensureLogin();
+  if (!(await getStatus()).connected)
+    throw new ConnectionError("현재 계정으로 Gmail을 연동해 주세요.");
+  let response;
+  try {
+    response = await fetch(`${API_BASE}/api/mails/send`, {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${token}`,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify(body),
+      cache: "no-store",
+      credentials: "omit",
+      redirect: "error",
+      signal: AbortSignal.timeout(30_000),
+    });
+  } catch {
+    throw new ConnectionError(
+      schedule
+        ? "예약 결과를 확인할 수 없습니다. 다시 예약하기 전에 예약 목록을 확인해 주세요."
+        : "전송 결과를 확인할 수 없습니다. 다시 보내기 전에 Gmail 보낸편지함을 확인해 주세요.",
+    );
+  }
+  if (response.status === 401) {
+    await chrome.storage.session.remove("accessToken");
+    throw new ConnectionError("로그인이 만료되었습니다. 다시 시도해 주세요.");
+  }
+  if (response.status === 403)
+    throw new ConnectionError("Gmail 전송 권한을 확인해 주세요.");
+  if (response.status === 400)
+    throw new ConnectionError(
+      !schedule
+        ? "수신자와 메일 내용을 확인해 주세요."
+        : "수신자, 메일 내용과 예약 일시를 확인해 주세요.",
+    );
+  if (!response.ok) {
+    console.warn("Mail request returned HTTP", response.status);
+    throw new ConnectionError(
+      schedule
+        ? "예약에 실패했습니다. 예약 목록을 확인한 뒤 다시 시도해 주세요."
+        : "전송 결과를 확인할 수 없습니다. 다시 보내기 전에 Gmail 보낸편지함을 확인해 주세요.",
+    );
+  }
+  return !schedule
+    ? { sent: true, queued: response.status === 202 }
+    : { scheduled: true, scheduledAt: message.scheduledAt };
 }
 
 chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
-  if (!authorizeMessage(message, sender, chrome.runtime.id)) {
-    sendResponse({ ok: false, error: "INVALID_MESSAGE" });
-    return false;
+  if (sender.id !== chrome.runtime.id) return false;
+  const popup = sender.url === chrome.runtime.getURL("integration.html");
+  let composer = false;
+  try {
+    const url = new URL(sender.url);
+    composer =
+      url.origin === new URL(chrome.runtime.getURL("/")).origin &&
+      url.pathname === "/compose.html";
+  } catch {
+    /* Ignore messages without a trusted extension URL. */
   }
-  handle(message)
+  const mailRequest = ["SEND_MAIL", "SCHEDULE_MAIL"].includes(message?.type);
+  if (
+    mailRequest
+      ? !composer
+      : !popup || !["GET_GMAIL_STATUS", "CONNECT_GMAIL"].includes(message?.type)
+  )
+    return false;
+
+  const job = mailRequest
+    ? submitMail(message, message.type === "SCHEDULE_MAIL")
+    : message.type === "GET_GMAIL_STATUS"
+      ? getStatus()
+      : (async () => {
+          if ((await getStatus()).connected) return getStatus();
+          if (!connectJob) {
+            connectJob = connectGmail().finally(() => {
+              connectJob = undefined;
+            });
+          }
+          return connectJob;
+        })();
+  job
     .then((data) => sendResponse({ ok: true, data }))
-    .catch((error) => {
-      const code = Object.hasOwn(globalThis.CRM_ERRORS, error.message)
-        ? error.message
-        : "REQUEST_FAILED";
-      sendResponse({ ok: false, error: code });
-    });
+    .catch((error) =>
+      sendResponse({
+        ok: false,
+        error:
+          error instanceof ConnectionError
+            ? error.message
+            : mailRequest
+              ? message.type === "SCHEDULE_MAIL"
+                ? "예약 결과를 확인할 수 없습니다. 예약 목록을 확인해 주세요."
+                : "전송 결과를 확인할 수 없습니다. 다시 보내기 전에 Gmail 보낸편지함을 확인해 주세요."
+              : "Gmail 연동에 실패했습니다. 다시 시도해 주세요.",
+      }),
+    );
   return true;
 });

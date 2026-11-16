@@ -1,0 +1,267 @@
+<!doctype html>
+<html lang="ko">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>메일 작성 · MomentsBase</title>
+    <link rel="stylesheet" href="compose.css" />
+  </head>
+  <body>
+    <header class="app-header">
+      <a class="brand" href="compose.html"
+        ><span class="brand-mark">m<span>·</span></span
+        ><span>MomentsBase <small>MAIL SERVICE</small></span></a
+      >
+    </header>
+    <main>
+      <aside>
+        <div class="workspace-label">WORKSPACE</div>
+        <div class="nav-active">
+          <span aria-hidden="true">✎</span> 메일 작성
+        </div>
+        <div class="sidebar-note">
+          <span class="dot"></span> 더 좋은 연결의 시작
+          <p>마음을 담은 메시지를<br />MomentsBase에서 준비하세요.</p>
+        </div>
+      </aside>
+      <section class="workspace">
+        <div class="page-heading">
+          <div>
+            <div class="eyebrow">NEW MESSAGE</div>
+            <h1>새로운 메일 작성</h1>
+            <p>메시지를 준비하고, Gmail에서 전송하세요.</p>
+          </div>
+          <span class="step">01 작성 <span>—</span> 02 Gmail 전송</span>
+        </div>
+        <form class="composer" id="compose-form">
+          <div class="composer-title">
+            <span>새 메시지</span><span class="draft-label">작성 중</span>
+          </div>
+          <div class="field-row">
+            <label for="to">받는사람</label
+            ><input
+              id="to"
+              type="text"
+              autocomplete="off"
+              placeholder="이메일 입력"
+            />
+            <div class="field-actions">
+              <button
+                id="bulk-import"
+                type="button"
+                title="엑셀(.xlsx)에서 이메일 추출"
+              >
+                일괄 등록</button
+              ><button type="button" data-toggle="cc-row" aria-expanded="false">
+                참조</button
+              ><button
+                type="button"
+                data-toggle="bcc-row"
+                aria-expanded="false"
+              >
+                숨은참조
+              </button>
+            </div>
+          </div>
+          <input id="recipient-excel" type="file" accept=".xlsx" hidden />
+          <div id="recipient-status" role="status"></div>
+          <details id="recipient-panel" hidden>
+            <summary id="recipient-summary">수신자 0명</summary>
+            <ul id="recipient-list" aria-label="수신자 목록"></ul>
+          </details>
+          <div class="field-row" id="cc-row" hidden>
+            <label for="cc">참조</label
+            ><input id="cc" type="text" placeholder="참조할 이메일 주소" />
+          </div>
+          <div class="field-row" id="bcc-row" hidden>
+            <label for="bcc">숨은참조</label
+            ><input id="bcc" type="text" placeholder="숨은참조할 이메일 주소" />
+          </div>
+          <div class="field-row">
+            <label class="sr-only" for="subject">제목</label
+            ><input id="subject" type="text" placeholder="제목" />
+          </div>
+          <div
+            id="message"
+            contenteditable="true"
+            role="textbox"
+            aria-label="메일 본문"
+            aria-multiline="true"
+          ></div>
+          <div id="attachments" class="attachments"></div>
+          <div id="format-bar" class="format-bar" hidden>
+            <button type="button" data-command="bold" aria-label="굵게">
+              <b>B</b></button
+            ><button type="button" data-command="italic" aria-label="기울임">
+              <i>I</i></button
+            ><button type="button" data-command="underline" aria-label="밑줄">
+              <u>U</u></button
+            ><button
+              type="button"
+              data-command="insertUnorderedList"
+              aria-label="글머리 기호"
+            >
+              • 목록</button
+            ><button type="button" data-command="removeFormat">
+              서식 지우기
+            </button>
+          </div>
+          <div id="compose-status" role="status"></div>
+          <input id="file-input" type="file" multiple hidden />
+          <input
+            id="image-input"
+            type="file"
+            accept="image/png,image/jpeg,image/gif,image/webp"
+            hidden
+          />
+          <footer class="composer-footer">
+            <div class="send-group">
+              <button class="send-button" type="button">보내기</button
+              ><button
+                id="schedule-open"
+                class="send-more"
+                type="button"
+                aria-label="보내기 예약"
+                title="보내기 예약"
+              >
+                ▾
+              </button>
+            </div>
+            <div
+              class="editor-tools"
+              role="group"
+              aria-label="작성 도구 (준비 중)"
+            >
+              <button
+                type="button"
+                disabled
+                title="서식 준비 중"
+                aria-label="서식"
+              >
+                Aa
+              </button>
+              <button
+                type="button"
+                disabled
+                title="파일 첨부 준비 중"
+                aria-label="파일 첨부"
+              >
+                <svg viewBox="0 0 24 24">
+                  <path
+                    d="M8 12v5a4 4 0 0 0 8 0V6a3 3 0 0 0-6 0v11a1 1 0 0 0 2 0V7"
+                  />
+                </svg>
+              </button>
+              <button
+                type="button"
+                disabled
+                title="링크 준비 중"
+                aria-label="링크"
+              >
+                <svg viewBox="0 0 24 24">
+                  <path
+                    d="M9 7H7a5 5 0 0 0 0 10h2m6-10h2a5 5 0 0 1 0 10h-2M7 12h10"
+                  />
+                </svg>
+              </button>
+              <button
+                type="button"
+                disabled
+                title="이모지 준비 중"
+                aria-label="이모지"
+              >
+                <svg viewBox="0 0 24 24">
+                  <circle cx="12" cy="12" r="9" />
+                  <path d="M8 14q4 5 8 0M8 9h1m6 0h1" />
+                </svg>
+              </button>
+              <button
+                type="button"
+                disabled
+                title="이미지 준비 중"
+                aria-label="이미지"
+              >
+                <svg viewBox="0 0 24 24">
+                  <rect x="3" y="4" width="18" height="16" rx="1" />
+                  <path d="m4 18 5-6 4 4 3-3 4 5M15 8h1" />
+                </svg>
+              </button>
+              <button
+                type="button"
+                disabled
+                title="더보기 준비 중"
+                aria-label="더보기"
+              >
+                ⋮
+              </button>
+            </div>
+            <span class="character-count sr-only" id="character-count"
+              >0자</span
+            >
+            <div class="tracking-control">
+              <span id="tracking-label">추적 활성화</span>
+              <button
+                id="tracking-toggle"
+                class="tracking-toggle"
+                type="button"
+                role="switch"
+                aria-checked="false"
+                aria-labelledby="tracking-label"
+                title="메일 열람 추적 활성화"
+              >
+                <span aria-hidden="true"></span>
+              </button>
+            </div>
+            <button
+              class="discard"
+              id="discard"
+              type="button"
+              title="내용 지우기"
+              aria-label="내용 지우기"
+            >
+              <svg viewBox="0 0 24 24">
+                <path d="M4 6h16M9 6V3h6v3M6 6l1 15h10l1-15M10 10v7m4-7v7" />
+              </svg>
+            </button>
+          </footer>
+        </form>
+      </section>
+    </main>
+    <dialog id="link-dialog">
+      <form method="dialog" id="link-form">
+        <h2>링크 삽입</h2>
+        <label>표시할 텍스트<input id="link-text" required /></label
+        ><label
+          >웹 주소<input
+            id="link-url"
+            type="url"
+            placeholder="https://"
+            required
+        /></label>
+        <div class="dialog-actions">
+          <button type="button" data-close="link-dialog">취소</button
+          ><button type="submit">삽입</button>
+        </div>
+      </form>
+    </dialog>
+    <dialog id="schedule-dialog">
+      <form method="dialog" id="schedule-form">
+        <h2>보내기 예약</h2>
+        <p>날짜와 시간을 선택하세요.</p>
+        <label
+          >예약 일시<input id="schedule-time" type="datetime-local" required
+        /></label>
+        <p id="schedule-zone"></p>
+        <p id="schedule-status" role="status"></p>
+        <div class="dialog-actions">
+          <button type="button" data-close="schedule-dialog">취소</button
+          ><button type="submit">예약하기</button>
+        </div>
+      </form>
+    </dialog>
+    <script src="vendor/read-excel-file.min.js"></script>
+    <script src="recipients.js"></script>
+    <script src="config.js"></script>
+    <script src="compose.js"></script>
+  </body>
+</html>

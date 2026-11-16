@@ -1,50 +1,31 @@
 {
   "manifest_version": 3,
   "name": "MomentsBase Mail Service",
-  "description": "Gmail 작성창에 MomentsBase 계정의 추적 이미지를 삽입합니다.",
-  "version": "0.2.1",
-  "minimum_chrome_version": "116",
-  "icons": {
-    "16": "assets/logo.png",
-    "32": "assets/logo.png",
-    "48": "assets/logo.png",
-    "128": "assets/logo.png"
+  "description": "Gmail과 MomentsBase 메일 전송 방식을 선택할 수 있습니다.",
+  "version": "0.2.0",
+  "action": {
+    "default_title": "MomentsBase Gmail 연동",
+    "default_popup": "integration.html"
   },
-  "permissions": [
-    "storage",
-    "identity"
-  ],
+  "permissions": ["identity", "storage"],
+  "host_permissions": ["http://localhost/*", "http://127.0.0.1/*"],
+  "optional_host_permissions": ["https://*/*"],
   "background": {
     "service_worker": "background.js",
     "type": "module"
   },
-  "action": {
-    "default_icon": {
-      "16": "assets/logo.png",
-      "32": "assets/logo.png"
-    },
-    "default_popup": "popup.html",
-    "default_title": "MomentsBase Mail Service"
-  },
-  "content_scripts": [
+  "web_accessible_resources": [
     {
-      "matches": [
-        "https://mail.google.com/*"
-      ],
-      "js": [
-        "config.js",
-        "errors.js",
-        "vendor/read-excel-file.min.js",
-        "gmail-adapter.js",
-        "content.js"
-      ],
-      "css": [
-        "content.css"
-      ],
-      "run_at": "document_idle"
+      "resources": ["compose.html", "compose.css", "compose.js", "config.js"],
+      "matches": ["https://mail.google.com/*"]
     }
   ],
-  "host_permissions": [
-    "https://nat-cir-throws-subjects.trycloudflare.com/*"
+  "content_scripts": [
+    {
+      "matches": ["https://mail.google.com/*"],
+      "js": ["content.js"],
+      "css": ["content.css"],
+      "run_at": "document_idle"
+    }
   ]
 }
