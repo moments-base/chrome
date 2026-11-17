@@ -141,4 +141,98 @@
   document.addEventListener("keydown", (event) => {
     if (event.key === "Escape") closeMenu();
   });
+
+  let sentMails = new Map();
+  let badgeUpdate;
+  let requestVersion = 0;
+  const isSentFolder = () => /^#sent(?:\/|$)/.test(location.hash);
+
+  function createSentBadge() {
+    const label = document.createElement("span");
+    label.className = "momentsbase-sent-badge";
+    label.textContent = "MomentsBase";
+    label.title = "MomentsBase로 보낸 메일";
+    return label;
+  }
+
+  function createViewedBadge() {
+    const label = document.createElement("span");
+    label.className = "momentsbase-viewed-badge";
+    label.textContent = "조회";
+    return label;
+  }
+
+  function updateMailBadges(container, target, messageId, appendToTarget = false) {
+    const matched = sentMails.has(messageId);
+    let sentBadge = container.querySelector(".momentsbase-sent-badge");
+    let viewedBadge = container.querySelector(".momentsbase-viewed-badge");
+    if (!matched || !target) {
+      sentBadge?.remove();
+      viewedBadge?.remove();
+      return;
+    }
+    if (!sentBadge) {
+      sentBadge = createSentBadge();
+      if (appendToTarget) target.append(sentBadge);
+      else target.insertAdjacentElement("afterend", sentBadge);
+    }
+    if (Number(sentMails.get(messageId)) >= 1) {
+      if (!viewedBadge) sentBadge.insertAdjacentElement("afterend", createViewedBadge());
+    } else {
+      viewedBadge?.remove();
+    }
+  }
+
+  function updateSentBadges() {
+    if (!isSentFolder()) {
+      document.querySelectorAll(".momentsbase-sent-badge, .momentsbase-viewed-badge")
+        .forEach((badge) => badge.remove());
+      return;
+    }
+    for (const row of document.querySelectorAll("tr.zA")) {
+      const messageId = row.querySelector("[data-legacy-last-message-id]")?.getAttribute("data-legacy-last-message-id");
+      const subject = row.querySelector("td.xY .xT");
+      updateMailBadges(row, subject, messageId, true);
+    }
+    for (const message of document.querySelectorAll("div[data-legacy-message-id]")) {
+      const sender = message.querySelector(".gD");
+      updateMailBadges(message, sender, message.getAttribute("data-legacy-message-id"));
+    }
+  }
+
+  function scheduleBadgeUpdate() {
+    if (badgeUpdate) return;
+    badgeUpdate = setTimeout(() => {
+      badgeUpdate = undefined;
+      updateSentBadges();
+    }, 100);
+  }
+
+  async function refreshSentIds() {
+    if (!isSentFolder()) return;
+    const version = ++requestVersion;
+    try {
+      const response = await chrome.runtime.sendMessage({ type: "GET_MOMENTSBASE_SENT_IDS" });
+      if (version !== requestVersion || !isSentFolder() || !response?.ok) return;
+      sentMails = new Map(response.data.map((mail) => [mail.id, mail.viewCount]));
+      scheduleBadgeUpdate();
+    } catch {
+      // A reloaded extension cannot serve requests until Gmail is refreshed.
+    }
+  }
+
+  window.addEventListener("hashchange", () => {
+    requestVersion++;
+    scheduleBadgeUpdate();
+    refreshSentIds();
+  });
+  chrome.storage.onChanged.addListener((changes, area) => {
+    if (area === "session" && changes.accessToken) refreshSentIds();
+  });
+  new MutationObserver(scheduleBadgeUpdate).observe(document.body, {
+    childList: true,
+    subtree: true,
+  });
+  setInterval(refreshSentIds, 30_000);
+  refreshSentIds();
 })();

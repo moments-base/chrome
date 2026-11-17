@@ -75,11 +75,13 @@ async function api(path, options = {}) {
 
 async function getStatus() {
   validateApiBase();
+  const authenticated = Boolean(await currentToken());
   const { gmailConnected = false, gmailConnectedUserId } =
     await chrome.storage.local.get(["gmailConnected", "gmailConnectedUserId"]);
   const { userId } = await chrome.storage.session.get("userId");
   return {
     connected: gmailConnected && (!userId || userId === gmailConnectedUserId),
+    authenticated,
     connecting: Boolean(connectJob),
   };
 }
@@ -179,6 +181,7 @@ async function ensureLogin() {
 
 async function connectGmail() {
   await ensureLogin();
+  if ((await getStatus()).connected) return getStatus();
   const authorizationResponse = await api(
     "/api/auth/google/gmail/authorization-url",
   );
@@ -349,9 +352,39 @@ async function submitMail(message, schedule = false) {
     : { scheduled: true, scheduledAt: message.scheduledAt };
 }
 
+async function getMomentsBaseSentIds() {
+  validateApiBase();
+  const token = await currentToken();
+  if (!token) return [];
+  let response;
+  try {
+    response = await fetch(`${API_BASE}/api/mails`, {
+      headers: { Authorization: `Bearer ${token}` },
+      cache: "no-store",
+      credentials: "omit",
+      redirect: "error",
+      signal: AbortSignal.timeout(20_000),
+    });
+  } catch {
+    throw new ConnectionError("보낸 메일 목록을 불러오지 못했습니다.");
+  }
+  if (response.status === 401) {
+    await chrome.storage.session.remove(["accessToken", "userId"]);
+    return [];
+  }
+  if (!response.ok) throw new ConnectionError("보낸 메일 목록을 불러오지 못했습니다.");
+  const mails = await response.json();
+  if (!Array.isArray(mails))
+    throw new ConnectionError("보낸 메일 목록의 형식을 확인해 주세요.");
+  return mails
+    .filter((mail) => typeof mail?.id === "string")
+    .map((mail) => ({ id: mail.id, viewCount: mail.viewCount }));
+}
+
 chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
   if (sender.id !== chrome.runtime.id) return false;
   const popup = sender.url === chrome.runtime.getURL("integration.html");
+  const gmailPage = sender.url?.startsWith("https://mail.google.com/");
   let composer = false;
   try {
     const url = new URL(sender.url);
@@ -363,18 +396,21 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
   }
   const mailRequest = ["SEND_MAIL", "SCHEDULE_MAIL"].includes(message?.type);
   if (
-    mailRequest
+    message?.type === "GET_MOMENTSBASE_SENT_IDS"
+      ? !gmailPage
+      : mailRequest
       ? !composer
       : !popup || !["GET_GMAIL_STATUS", "CONNECT_GMAIL"].includes(message?.type)
   )
     return false;
 
-  const job = mailRequest
+  const job = message.type === "GET_MOMENTSBASE_SENT_IDS"
+    ? getMomentsBaseSentIds()
+    : mailRequest
     ? submitMail(message, message.type === "SCHEDULE_MAIL")
     : message.type === "GET_GMAIL_STATUS"
       ? getStatus()
       : (async () => {
-          if ((await getStatus()).connected) return getStatus();
           if (!connectJob) {
             connectJob = connectGmail().finally(() => {
               connectJob = undefined;

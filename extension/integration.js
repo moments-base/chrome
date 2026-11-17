@@ -2,13 +2,18 @@ const gmailConnectButton = document.getElementById("gmail-connect");
 const connectionStatus = document.getElementById("connection-status");
 const backendUrl = new URL(globalThis.CRM_CONFIG.API_BASE);
 
-function renderStatus({ connected, connecting }) {
+function renderStatus({ connected, authenticated, connecting }) {
+  if (connected && !authenticated) {
+    gmailConnectButton.textContent = "MomentsBase 로그인";
+    gmailConnectButton.disabled = false;
+    return;
+  }
   gmailConnectButton.textContent = connected
     ? "연동 됨"
     : connecting
       ? "연동 중…"
       : "Gmail 연동";
-  gmailConnectButton.disabled = connected || connecting;
+  gmailConnectButton.disabled = (connected && authenticated) || connecting;
 }
 
 async function send(type) {
@@ -59,10 +64,7 @@ send("GET_GMAIL_STATUS")
 
 chrome.storage.onChanged.addListener((changes, area) => {
   if (area === "local" && changes.gmailConnected) {
-    renderStatus({
-      connected: changes.gmailConnected.newValue,
-      connecting: false,
-    });
+    send("GET_GMAIL_STATUS").then(renderStatus).catch(() => {});
     connectionStatus.hidden = true;
   }
 });

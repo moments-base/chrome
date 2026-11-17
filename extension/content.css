@@ -53,6 +53,33 @@
   outline: 2px solid var(--brand-amber);
   outline-offset: -2px;
 }
+
+.momentsbase-sent-badge {
+  --brand-teal: #325e6a;
+  --brand-cyan: #44a1a4;
+  display: inline-block;
+  margin-left: 8px;
+  padding: 1px 6px;
+  border: 1px solid var(--brand-cyan);
+  border-radius: 8px;
+  color: var(--brand-teal);
+  font: 600 11px/16px Arial, sans-serif;
+  vertical-align: middle;
+  white-space: nowrap;
+}
+.momentsbase-viewed-badge {
+  --brand-deep: #224248;
+  --brand-amber: #ff9a00;
+  display: inline-block;
+  margin-left: 4px;
+  padding: 1px 6px;
+  border: 1px solid var(--brand-amber);
+  border-radius: 8px;
+  color: var(--brand-deep);
+  font: 600 11px/16px Arial, sans-serif;
+  vertical-align: middle;
+  white-space: nowrap;
+}
 .momentsbase-popup-header {
   display: flex;
   flex-shrink: 0;
