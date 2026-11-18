@@ -1,28 +1,27 @@
 <!doctype html>
 <html lang="ko">
-  <head>
-    <meta charset="utf-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>Gmail 연동 · MomentsBase</title>
-    <link rel="stylesheet" href="integration.css" />
-  </head>
-  <body>
-    <header class="header">
-      <div class="brand">
-        <span class="brand-mark" aria-hidden="true">m<span>·</span></span>
-        <span>MomentsBase<small>MAIL SERVICE</small></span>
-      </div>
-      <button id="gmail-connect" class="connect-button" type="button">
-        Gmail 연동
-      </button>
-    </header>
-    <p
-      id="connection-status"
-      class="connection-status"
-      role="status"
-      hidden
-    ></p>
-    <script src="config.js"></script>
-    <script src="integration.js"></script>
-  </body>
+
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Gmail 연동 · MomentsBase</title>
+  <link rel="stylesheet" href="integration.css" />
+</head>
+
+<body>
+  <img class="welcome-image" src="sub.png" alt="" width="140" height="140" />
+  <header class="header">
+    <div class="brand">
+      <img class="brand-icon" src="icon.png" alt="" width="40" height="40" />
+      <span>MomentsBase<small>MAIL SERVICE</small></span>
+    </div>
+    <button id="gmail-connect" class="connect-button" type="button">
+      Gmail 연동
+    </button>
+  </header>
+  <p id="connection-status" class="connection-status" role="status" hidden></p>
+  <script src="config.js"></script>
+  <script src="integration.js"></script>
+</body>
+
 </html>

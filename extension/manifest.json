@@ -2,8 +2,18 @@
   "manifest_version": 3,
   "name": "MomentsBase Mail Service",
   "description": "Gmail과 MomentsBase 메일 전송 방식을 선택할 수 있습니다.",
-  "version": "0.2.0",
+  "version": "1.0.0",
+  "icons": {
+    "16": "icon-16.png",
+    "32": "icon-32.png",
+    "48": "icon-48.png",
+    "128": "icon-128.png"
+  },
   "action": {
+    "default_icon": {
+      "16": "icon-16.png",
+      "32": "icon-32.png"
+    },
     "default_title": "MomentsBase Gmail 연동",
     "default_popup": "integration.html"
   },
