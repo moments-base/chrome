@@ -148,6 +148,160 @@
   width: 18px;
   line-height: 24px;
 }
+
+#momentsbase-dashboard-nav {
+  --brand-deep: #224248;
+  --brand-teal: #325e6a;
+  --brand-cyan: #44a1a4;
+  --brand-amber: #ff9a00;
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  gap: 18px;
+  width: calc(100% - 8px);
+  min-height: 32px;
+  margin: 0 8px 0 0;
+  padding: 0 12px 0 26px;
+  border: 0;
+  border-radius: 0 16px 16px 0;
+  background: transparent;
+  color: var(--brand-deep);
+  font: 500 14px/20px "Google Sans", Roboto, Arial, sans-serif;
+  text-align: left;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+#momentsbase-dashboard-nav:hover,
+#momentsbase-dashboard-nav.is-active {
+  background: color-mix(in srgb, var(--brand-cyan) 18%, white);
+}
+
+#momentsbase-dashboard-nav.is-active {
+  font-weight: 700;
+}
+
+#momentsbase-dashboard-nav:focus-visible,
+.momentsbase-dashboard-close:focus-visible {
+  outline: 2px solid var(--brand-amber);
+  outline-offset: -2px;
+}
+
+.momentsbase-dashboard-nav-icon {
+  display: grid;
+  flex: 0 0 18px;
+  place-items: center;
+  height: 18px;
+  border-radius: 5px;
+  background: var(--brand-teal);
+  color: white;
+  font: 700 11px/18px Arial, sans-serif;
+}
+
+#momentsbase-dashboard {
+  --brand-deep: #224248;
+  --brand-teal: #325e6a;
+  --brand-cyan: #44a1a4;
+  --brand-amber: #ff9a00;
+  box-sizing: border-box;
+  position: fixed;
+  z-index: 1000;
+  top: 64px;
+  right: 16px;
+  bottom: 16px;
+  left: max(248px, calc(var(--momentsbase-sidebar-right) + 8px));
+  overflow: auto;
+  padding: 36px;
+  border-radius: 16px;
+  background: color-mix(in srgb, var(--brand-cyan) 5%, white);
+  box-shadow: 0 4px 24px rgb(34 66 72 / 12%);
+  color: var(--brand-deep);
+  font: 14px/1.5 "Google Sans", Roboto, Arial, sans-serif;
+}
+
+#momentsbase-dashboard[hidden] {
+  display: none;
+}
+
+.momentsbase-dashboard-header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+  margin-bottom: 32px;
+}
+
+.momentsbase-dashboard-eyebrow {
+  color: var(--brand-teal);
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: .14em;
+}
+
+.momentsbase-dashboard-heading h1 {
+  margin: 4px 0 6px;
+  font-size: 28px;
+  line-height: 1.25;
+}
+
+.momentsbase-dashboard-heading p {
+  margin: 0;
+  color: var(--brand-teal);
+}
+
+.momentsbase-dashboard-close {
+  width: 36px;
+  height: 36px;
+  border: 0;
+  border-radius: 50%;
+  background: color-mix(in srgb, var(--brand-cyan) 15%, white);
+  color: var(--brand-deep);
+  font: 24px/1 Arial, sans-serif;
+  cursor: pointer;
+}
+
+.momentsbase-campaign-controls {
+  display: flex;
+  gap: 8px;
+  margin-bottom: 16px;
+}
+.momentsbase-campaign-controls > * {
+  padding: 6px 12px;
+  border: 1px solid var(--brand-teal);
+  border-radius: 8px;
+  background: white;
+  color: var(--brand-deep);
+  cursor: pointer;
+}
+.momentsbase-campaign-row {
+  padding: 16px;
+  border-bottom: 1px solid color-mix(in srgb, var(--brand-teal) 20%, white);
+  background: white;
+}
+.momentsbase-campaign-row summary {
+  cursor: pointer;
+  overflow-wrap: anywhere;
+}
+.momentsbase-campaign-row b {
+  margin-inline-start: 12px;
+  color: var(--brand-teal);
+}
+.momentsbase-campaign-row small {
+  display: block;
+  margin-top: 4px;
+}
+.momentsbase-campaign-body {
+  margin-top: 12px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+@media (max-width: 900px) {
+  #momentsbase-dashboard {
+    padding: 20px;
+  }
+
+}
 #momentsbase-compose-popup.is-expanded {
   right: 5vw;
   bottom: 4vh;

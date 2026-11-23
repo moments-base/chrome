@@ -278,12 +278,15 @@ function validateMail(message) {
     throw new ConnectionError("제목은 255자 이하로 입력해 주세요.");
   if (typeof message.bodyHtml !== "string" || !message.bodyHtml.trim())
     throw new ConnectionError("메일 본문을 입력해 주세요.");
+  if (typeof message.trackingEnabled !== "boolean")
+    throw new ConnectionError("추적 설정을 확인해 주세요.");
   return {
     to: message.to,
     cc: message.cc,
     bcc: message.bcc,
     subject: message.subject,
     bodyHtml: message.bodyHtml,
+    trackingEnabled: message.trackingEnabled,
   };
 }
 
@@ -352,6 +355,13 @@ async function submitMail(message, schedule = false) {
     : { scheduled: true, scheduledAt: message.scheduledAt };
 }
 
+async function getCampaigns() {
+  const response = await api("/api/mails/campaigns");
+  const campaigns = await response.json();
+  if (!Array.isArray(campaigns)) throw new ConnectionError("캠페인 목록을 불러오지 못했습니다.");
+  return campaigns;
+}
+
 async function getMomentsBaseSentIds() {
   validateApiBase();
   const token = await currentToken();
@@ -396,7 +406,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
   }
   const mailRequest = ["SEND_MAIL", "SCHEDULE_MAIL"].includes(message?.type);
   if (
-    message?.type === "GET_MOMENTSBASE_SENT_IDS"
+    ["GET_MOMENTSBASE_SENT_IDS", "GET_CAMPAIGNS"].includes(message?.type)
       ? !gmailPage
       : mailRequest
       ? !composer
@@ -404,7 +414,9 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
   )
     return false;
 
-  const job = message.type === "GET_MOMENTSBASE_SENT_IDS"
+  const job = message.type === "GET_CAMPAIGNS"
+    ? getCampaigns()
+    : message.type === "GET_MOMENTSBASE_SENT_IDS"
     ? getMomentsBaseSentIds()
     : mailRequest
     ? submitMail(message, message.type === "SCHEDULE_MAIL")

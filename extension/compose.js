@@ -274,11 +274,14 @@ function collectMail() {
   if (files.size || editor.querySelector("img"))
     throw new Error("첨부 파일과 본문 이미지는 아직 전송할 수 없습니다.");
   if (!editor.textContent.trim()) throw new Error("메일 본문을 입력해 주세요.");
-  if (globalThis.MomentsBaseTracking.isEnabled())
-    throw new Error(
-      "추적 기능은 아직 전송에 적용되지 않습니다. 추적을 끄고 다시 시도해 주세요.",
-    );
-  return { to, cc, bcc, subject, bodyHtml: editor.innerHTML };
+  return {
+    to,
+    cc,
+    bcc,
+    subject,
+    bodyHtml: editor.innerHTML,
+    trackingEnabled: globalThis.MomentsBaseTracking.isEnabled(),
+  };
 }
 
 function clearComposer() {
